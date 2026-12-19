@@ -169,6 +169,31 @@ banPlayer({ playerId: target.id, name: target.name }, (result) => {
 
 実行基盤は、名前が添えられていないときに、自分が把握しているアカウント名で補うことをしません。確認ダイアログを出しては取りやめることを繰り返すだけで、ユーザーの同意なく名前を知れてしまうからです。確認ダイアログに出るのは、要求したコンテンツがすでに知っている情報だけです。
 
+## 使い方 5 — スナップショットで追放状態を保存・復元する
+
+スナップショットを使うゲームでは、追放状態をスナップショットに含めてください。含めないと、スナップショットから始まった画面で、保存より前に追放されたプレイヤーの `isBanned()` が `false` になり、解除されても `onPlayerUnbanned` が発火しません。
+
+```javascript
+const playerBan = require("@multi-indiegame/akashic-player-ban");
+
+// 保存
+g.game.requestSaveSnapshot(() => {
+  return { snapshot: { playerBan: playerBan.serializeState() } };
+});
+
+// 復元（main スクリプト）
+module.exports = (param) => {
+  if (param.snapshot) {
+    playerBan.deserializeState(param.snapshot.playerBan);
+  }
+  // ...
+};
+```
+
+**復元では `onPlayerBanned` は発火しません。** ターン順など、追放によって変えたゲームの状態も、スナップショットに含めて復元してください。
+
+スナップショットの使い方は、[Akashic Engine のチュートリアル](https://akashic-games.github.io/tutorial/v3/multiplay/snapshot.html)を参照してください。
+
 ## API
 
 ### `isSupported(): boolean`
@@ -213,6 +238,14 @@ banPlayer({ playerId: target.id, name: target.name }, (result) => {
 
 BAN状態にあるプレイヤー一覧を返します。
 
+### `serializeState(): PlayerBanStateSerialization`
+
+現在の追放状態を、スナップショットに含められる形で返します（[使い方 5](#使い方-5--スナップショットで追放状態を保存復元する)）。
+
+### `deserializeState(state): void`
+
+追放状態を、`serializeState()` を呼んだ時点の状態に復元します。`onPlayerBanned` / `onPlayerUnbanned` は発火しません。`serializeState()` の値でないときは何も変えず、コンソールに警告を出します。
+
 ## なぜ解除の API が無いのか
 
 追放とその解除は対称ではありません。
@@ -226,7 +259,7 @@ BAN状態にあるプレイヤー一覧を返します。
 
 - **非対応環境では no-op に degrade します。** `g.game.external.playerBan` が無ければ `banPlayer()` は `NotSupported` を返すだけで、例外は出ません。事前に判定したいときは `isSupported()` を使えます（[使い方 3](#使い方-3--非対応の実行基盤にも投稿する)）
 - **Scene を自由に切り替えて構いません。** 通知の受信は Scene 遷移に追従して担保しています。
-- **スナップショット起動では内部状態が欠落します。** `bannedPlayerIds()` の内容は受信したイベント情報から復元されますが、スナップショットポイント以前のイベント情報は欠落します。スナップショット機能を利用する場合、 `bannedPlayerIds()` を含め、自前で復元できるようにしてください。
+- **スナップショットを使うゲームでは、追放状態の保存と復元が必要です。** `serializeState()` と `deserializeState()` を使ってください（[使い方 5](#使い方-5--スナップショットで追放状態を保存復元する)）
 - ニコ生ゲームマルチプレイ仕様向け: **追放は放送者に限らず誰にでも起こりえます。**。特定の役割の存在を前提にするコンテンツは、その人が居なくなった場合の振る舞いを決めておいてください
 - **この拡張はセキュリティ境界ではありません。** 権限判定・スコープ・上限は実行基盤のサーバー側にあります
 
