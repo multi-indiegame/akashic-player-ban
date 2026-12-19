@@ -34,6 +34,14 @@ export {
 declare const console: { warn?: (...data: unknown[]) => void } | undefined;
 
 /**
+ * {@link serializeState} が返す値。JSON として妥当な値だけを含む。
+ * 中身を直接読み書きせず、{@link deserializeState} に渡すこと。
+ */
+export interface PlayerBanStateSerialization {
+    playerIds: string[];
+}
+
+/**
  * 追放の成立。全インスタンスが同一 tick で同一内容を受け取る。
  * ゲーム状態を変えてよいのはここだけ。
  *
@@ -255,4 +263,34 @@ export function isBanned(playerId: string): boolean {
 /** 通知を積み上げた決定的な状態。到着順のコピーを返す */
 export function bannedPlayerIds(): string[] {
     return _bannedPlayerIds.slice();
+}
+
+/**
+ * 現在の追放状態を、スナップショットに含められる形で返す。
+ *
+ * `g.game.requestSaveSnapshot()` に渡す関数の中で呼ぶこと。
+ */
+export function serializeState(): PlayerBanStateSerialization {
+    return { playerIds: bannedPlayerIds() };
+}
+
+/**
+ * 追放状態を {@link serializeState} を呼んだ時点の状態に戻す。
+ *
+ * {@link onPlayerBanned} と {@link onPlayerUnbanned} は発火しない。
+ *
+ * WHY: 保存した時点のゲーム状態には、追放による変更がすでに反映されている。
+ * 発火すると、進行からの除去が二重に行われる。
+ */
+export function deserializeState(state: PlayerBanStateSerialization): void {
+    if (!state || !Array.isArray(state.playerIds)) {
+        if (typeof console !== "undefined" && console && console.warn) {
+            console.warn(
+                "[akashic-player-ban] deserializeState(): " +
+                    "serializeState() の値ではありません",
+            );
+        }
+        return;
+    }
+    _bannedPlayerIds.splice(0, _bannedPlayerIds.length, ...state.playerIds);
 }
